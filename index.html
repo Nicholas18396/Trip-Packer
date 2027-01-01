@@ -36,6 +36,7 @@ p{color:var(--mute)}
 <p id="msg" role="status"></p>
 <div id="out"></div>
 <p><input id="own" placeholder="Add your own item" aria-label="Your own item"> <button id="add">Add</button></p>
+<div id="cut"></div>
 </main>
 <script>
 var A={Beach:['Swimsuit','Sandals','Beach towel','Sunscreen'],Hiking:['Hiking shoes','Daypack','Water bottle','Hiking socks','Blister kit'],Running:['Running shoes','Running outfits','Running socks'],Gym:['Gym shoes','Workout outfits'],'Business':['Dress shirts or blouses','Dress pants or suit','Dress shoes','Laptop and charger'],'Formal event':['Formal outfit','Formal shoes'],Swimming:['Swimsuit','Goggles'],Skiing:['Ski jacket and pants','Goggles','Ski gloves','Ski socks','Thermals'],Camping:['Tent','Sleeping bag','Headlamp','Bug spray']};
@@ -44,7 +45,7 @@ try{s=JSON.parse(localStorage.getItem('pack'))||s}catch(e){}
 function save(){try{localStorage.setItem('pack',JSON.stringify(s))}catch(e){}}
 Object.keys(A).forEach(function(k){var l=document.createElement('label');l.innerHTML='<input type="checkbox" value="'+k+'">'+k;$('acts').appendChild(l)});
 function render(){
-  var f=s.form;$('out').textContent='';
+  var f=s.form;$('out').textContent='';$('cut').textContent='';
   if(!f)return;
   var n=Math.round((Date.parse(f.b)-Date.parse(f.a))/864e5),days=n+1,k=f.wash?Math.min(days,4):days;
   var items=[],seen={};
@@ -67,9 +68,9 @@ function render(){
   [['Checked bag',f.ch||0,60],['Carry-on',f.co===undefined?1:f.co,35],['Backpack',f.bp||0,20]].forEach(function(t){for(var i=1;i<=t[1];i++)bags.push({name:t[0]+(t[1]>1?' '+i:''),type:t[0],room:t[2],got:{}})});
   var room=bags.reduce(function(a,b){return a+b.room},0);
   function used(){return items.reduce(function(a,i){return a+i.c*i.z},0)}
-  var trimmed=0,more=true;
+  var trimmed=0,more=true,cuts={};
   while(used()>room&&more){more=false;['Tops','Shorts or light bottoms','Pants','Warm layers','Pairs of socks','Underwear'].forEach(function(name){
-    items.forEach(function(i){if(i.n===name&&i.c>i.min&&used()>room){i.c--;trimmed++;more=true}})})}
+    items.forEach(function(i){if(i.n===name&&i.c>i.min&&used()>room){i.c--;trimmed++;cuts[name]=(cuts[name]||0)+1;more=true}})})}
   var wear=[],left=[];
   ['Warm coat','Hiking shoes','Comfortable walking shoes','Light jacket'].forEach(function(name){
     if(used()>room)items.forEach(function(i){if(i.n===name&&i.c){i.c--;wear.push(name)}})});
@@ -97,7 +98,6 @@ function render(){
   var groups=bags.map(function(b){return [b.name,b.got]});
   var you=count(wear);['ID or passport','Wallet and cards','Tickets and reservations','Phone'].forEach(function(x){you[x]=1});
   groups.unshift(['Wear or keep on you',you]);
-  if(left.length)groups.push(['Doesn’t fit',count(left)]);
   groups.forEach(function(g){
     var names=Object.keys(g[1]);if(!names.length)return;
     var sec=document.createElement('section'),h=document.createElement('h2');h.textContent=g[0];sec.appendChild(h);
@@ -109,6 +109,13 @@ function render(){
     });
     $('out').appendChild(sec);
   });
+  var lines=Object.keys(cuts).map(function(x){return x+': '+cuts[x]+' fewer'});
+  var out=count(left);
+  Object.keys(out).forEach(function(x){lines.push(x+(out[x]>1?' × '+out[x]:'')+': doesn’t fit')});
+  var box=document.createElement('section'),title=document.createElement('h2'),ul=document.createElement('ul');
+  title.textContent='What got cut';
+  (lines.length?lines:['Nothing needs to be cut.']).forEach(function(x){var li=document.createElement('li');li.textContent=x;ul.appendChild(li)});
+  box.append(title,ul);$('cut').appendChild(box);
 }
 function num(i){return Math.max(0,Math.round(+$(i).value)||0)}
 $('go').onclick=function(){
