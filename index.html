@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Packing list maker</title>
+<meta name="claude:search" content="A packing list generator. Enter travel dates, expected weather and activities to get a checklist with quantities for the length of the trip. Items can be ticked off and added.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f2f5f7;--card:#fff;--ink:#162430;--mute:#546674;--line:#d2dce3;--acc:#0b6470;--on:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f191f;--card:#18252d;--ink:#e7eff3;--mute:#9fb2bd;--line:#30434e;--acc:#6fd0d8;--on:#06262a}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f191f;--card:#18252d;--ink:#e7eff3;--mute:#9fb2bd;--line:#30434e;--acc:#6fd0d8;--on:#06262a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:36rem;margin:auto;padding:1.25rem}
+fieldset,section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.8rem 1rem;margin:0 0 .8rem;min-width:0}
+legend,h2{font-weight:700;font-size:1.05rem;margin:0}
+label{display:inline-block;margin:.3rem 1rem .3rem 0}
+section label{display:block}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.35rem .6rem}
+input[type=checkbox]{accent-color:var(--acc);margin-right:.4rem}
+button.go{background:var(--acc);color:var(--on);border:0;font-weight:700;padding:.6rem 1.2rem}
+input:checked+span{text-decoration:line-through;color:var(--mute)}
+p{color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+<h1>What should you pack?</h1>
+<fieldset><legend>Dates</legend><label>Leave <input type="date" id="a"></label><label>Return <input type="date" id="b"></label></fieldset>
+<fieldset><legend>Expected weather</legend>
+<label>Temperature <select id="t"><option value="hot">Hot, 80°F and up</option><option value="mild" selected>Mild, 55–79°F</option><option value="cold">Cold, under 55°F</option></select></label>
+<label><input type="checkbox" id="rain">Rain likely</label><label><input type="checkbox" id="wash">I can do laundry</label></fieldset>
+<fieldset id="acts"><legend>Activities</legend></fieldset>
+<p><button class="go" id="go">Make my list</button></p>
+<p id="msg" role="status"></p>
+<div id="out"></div>
+<p><input id="own" placeholder="Add your own item" aria-label="Your own item"> <button id="add">Add</button></p>
+</main>
+<script>
+var A={Beach:['Swimsuit','Sandals','Beach towel','Sunscreen'],Hiking:['Hiking shoes','Daypack','Water bottle','Hiking socks','Blister kit'],Running:['Running shoes','Running outfits','Running socks'],Gym:['Gym shoes','Workout outfits'],'Business':['Dress shirts or blouses','Dress pants or suit','Dress shoes','Laptop and charger'],'Formal event':['Formal outfit','Formal shoes'],Swimming:['Swimsuit','Goggles'],Skiing:['Ski jacket and pants','Goggles','Ski gloves','Ski socks','Thermals'],Camping:['Tent','Sleeping bag','Headlamp','Bug spray']};
+var $=function(i){return document.getElementById(i)},s={checked:{},own:[]};
+try{s=JSON.parse(localStorage.getItem('pack'))||s}catch(e){}
+function save(){try{localStorage.setItem('pack',JSON.stringify(s))}catch(e){}}
+Object.keys(A).forEach(function(k){var l=document.createElement('label');l.innerHTML='<input type="checkbox" value="'+k+'">'+k;$('acts').appendChild(l)});
+function render(){
+  var f=s.form;$('out').textContent='';
+  if(!f)return;
+  var n=Math.round((Date.parse(f.b)-Date.parse(f.a))/864e5),days=n+1,k=f.wash?Math.min(days,7):days;
+  var q=function(x,name){return name+' × '+x};
+  var c=[q(k+1,'Underwear'),q(k+1,'Pairs of socks'),q(k,'Tops'),q(Math.ceil(k/3),f.t==='hot'?'Shorts or light bottoms':'Pants'),'Sleepwear','Comfortable walking shoes'];
+  if(f.t==='hot')c.push('Sun hat','Sunglasses','Sunscreen');
+  if(f.t==='mild')c.push('Light jacket','Sweater');
+  if(f.t==='cold')c.push('Warm coat',q(2,'Warm layers'),'Hat','Gloves');
+  if(f.rain)c.push('Rain jacket','Umbrella');
+  var groups={Clothing:c,'Toiletries and health':['Toothbrush and toothpaste','Deodorant','Shampoo','Medications for '+days+' days, plus spares'],Essentials:['ID or passport','Wallet and cards','Tickets and reservations','Phone and charger']};
+  if(n===0)delete groups.Clothing[4];
+  var seen={};
+  f.acts.forEach(function(a){groups[a]=A[a]});
+  if(s.own.length)groups['Your items']=s.own;
+  $('msg').textContent=days+(days===1?' day, ':' days, ')+n+(n===1?' night':' nights');
+  Object.keys(groups).forEach(function(g){
+    var sec=document.createElement('section'),h=document.createElement('h2');h.textContent=g;sec.appendChild(h);
+    groups[g].forEach(function(item){
+      if(!item||seen[item])return;seen[item]=1;
+      var l=document.createElement('label'),x=document.createElement('input'),t=document.createElement('span');
+      x.type='checkbox';x.checked=!!s.checked[item];t.textContent=item;
+      x.onchange=function(){s.checked[item]=x.checked;save()};
+      l.append(x,t);sec.appendChild(l);
+    });
+    if(sec.children.length>1)$('out').appendChild(sec);
+  });
+}
+$('go').onclick=function(){
+  var a=$('a').value,b=$('b').value;
+  if(!a||!b||b<a){$('msg').textContent='Choose a leave date and a return date on or after it.';return}
+  var old=s.form;
+  s.form={a:a,b:b,t:$('t').value,rain:$('rain').checked,wash:$('wash').checked,acts:[].map.call($('acts').querySelectorAll(':checked'),function(x){return x.value})};
+  if(old&&(old.a!==a||old.b!==b))s.checked={};
+  save();render();
+};
+$('add').onclick=function(){var v=$('own').value.trim();if(!v)return;s.own.push(v);$('own').value='';save();if(s.form)render();else $('msg').textContent='Saved. It will appear when you make your list.'};
+if(s.form){var f=s.form;['a','b','t'].forEach(function(i){$(i).value=f[i]});$('rain').checked=f.rain;$('wash').checked=f.wash;$('acts').querySelectorAll('input').forEach(function(x){x.checked=f.acts.indexOf(x.value)>-1})}
+render();
+</script>
+</body>
+</html>
