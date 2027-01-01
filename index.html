@@ -30,6 +30,7 @@ p{color:var(--mute)}
 <fieldset><legend>Expected weather</legend>
 <label>Temperature <select id="t"><option value="hot">Hot, 80°F and up</option><option value="mild" selected>Mild, 55–79°F</option><option value="cold">Cold, under 55°F</option></select></label>
 <label><input type="checkbox" id="rain">Rain likely</label><label><input type="checkbox" id="wash">I can do laundry</label></fieldset>
+<fieldset><legend>Bags</legend><label>Carry-on <input type="number" id="co" min="0" max="10" value="1" style="width:4rem"></label><label>Checked <input type="number" id="ch" min="0" max="10" value="0" style="width:4rem"></label><label>Backpack <input type="number" id="bp" min="0" max="10" value="0" style="width:4rem"></label></fieldset>
 <fieldset id="acts"><legend>Activities</legend></fieldset>
 <p><button class="go" id="go">Make my list</button></p>
 <p id="msg" role="status"></p>
@@ -45,41 +46,82 @@ Object.keys(A).forEach(function(k){var l=document.createElement('label');l.inner
 function render(){
   var f=s.form;$('out').textContent='';
   if(!f)return;
-  var n=Math.round((Date.parse(f.b)-Date.parse(f.a))/864e5),days=n+1,k=f.wash?Math.min(days,7):days;
-  var q=function(x,name){return name+' × '+x};
-  var c=[q(k+1,'Underwear'),q(k+1,'Pairs of socks'),q(k,'Tops'),q(Math.ceil(k/3),f.t==='hot'?'Shorts or light bottoms':'Pants'),'Sleepwear','Comfortable walking shoes'];
-  if(f.t==='hot')c.push('Sun hat','Sunglasses','Sunscreen');
-  if(f.t==='mild')c.push('Light jacket','Sweater');
-  if(f.t==='cold')c.push('Warm coat',q(2,'Warm layers'),'Hat','Gloves');
-  if(f.rain)c.push('Rain jacket','Umbrella');
-  var groups={Clothing:c,'Toiletries and health':['Toothbrush and toothpaste','Deodorant','Shampoo','Medications for '+days+' days, plus spares'],Essentials:['ID or passport','Wallet and cards','Tickets and reservations','Phone and charger']};
-  if(n===0)delete groups.Clothing[4];
-  var seen={};
-  f.acts.forEach(function(a){groups[a]=A[a]});
-  if(s.own.length)groups['Your items']=s.own;
-  $('msg').textContent=days+(days===1?' day, ':' days, ')+n+(n===1?' night':' nights');
-  Object.keys(groups).forEach(function(g){
-    var sec=document.createElement('section'),h=document.createElement('h2');h.textContent=g;sec.appendChild(h);
-    groups[g].forEach(function(item){
-      if(!item||seen[item])return;seen[item]=1;
-      var l=document.createElement('label'),x=document.createElement('input'),t=document.createElement('span');
-      x.type='checkbox';x.checked=!!s.checked[item];t.textContent=item;
-      x.onchange=function(){s.checked[item]=x.checked;save()};
+  var n=Math.round((Date.parse(f.b)-Date.parse(f.a))/864e5),days=n+1,k=f.wash?Math.min(days,4):days;
+  var items=[],seen={};
+  var SIZE={'Comfortable walking shoes':3,'Hiking shoes':3,'Running shoes':3,'Gym shoes':3,'Dress shoes':3,'Formal shoes':3,'Sandals':2,'Warm coat':5,'Light jacket':2,'Rain jacket':2,'Sweater':2,'Warm layers':2,'Pants':2,'Tent':14,'Sleeping bag':12,'Ski jacket and pants':10,'Beach towel':4,'Dress pants or suit':4,'Formal outfit':4,'Daypack':2,'Laptop and charger':3};
+  function add(name,count,min){if(seen[name])return;seen[name]=1;items.push({n:name,c:count||1,min:min===undefined?(count||1):Math.min(min,count),z:SIZE[name]||1})}
+  add('Underwear',k+1,3);add('Pairs of socks',k+1,3);add('Tops',k,2);
+  add(f.t==='hot'?'Shorts or light bottoms':'Pants',Math.ceil(k/3),1);
+  if(n>0)add('Sleepwear');
+  add('Comfortable walking shoes');
+  if(f.t==='hot')['Sun hat','Sunglasses','Sunscreen'].forEach(function(i){add(i)});
+  if(f.t==='mild'){add('Light jacket');add('Sweater')}
+  if(f.t==='cold'){add('Warm coat');add('Warm layers',2,1);add('Hat');add('Gloves')}
+  if(f.rain){add('Rain jacket');add('Umbrella')}
+  ['Toothbrush and toothpaste','Deodorant','Shampoo','Medications for '+days+' days, plus spares','Phone charger'].forEach(function(i){add(i)});
+  if(f.wash&&days>4)add('Travel laundry detergent');
+  f.acts.forEach(function(a){A[a].forEach(function(i){add(i)})});
+  s.own.forEach(function(i){add(i)});
+
+  var bags=[];
+  [['Checked bag',f.ch||0,60],['Carry-on',f.co===undefined?1:f.co,35],['Backpack',f.bp||0,20]].forEach(function(t){for(var i=1;i<=t[1];i++)bags.push({name:t[0]+(t[1]>1?' '+i:''),type:t[0],room:t[2],got:{}})});
+  var room=bags.reduce(function(a,b){return a+b.room},0);
+  function used(){return items.reduce(function(a,i){return a+i.c*i.z},0)}
+  var trimmed=0,more=true;
+  while(used()>room&&more){more=false;['Tops','Shorts or light bottoms','Pants','Warm layers','Pairs of socks','Underwear'].forEach(function(name){
+    items.forEach(function(i){if(i.n===name&&i.c>i.min&&used()>room){i.c--;trimmed++;more=true}})})}
+  var wear=[],left=[];
+  ['Warm coat','Hiking shoes','Comfortable walking shoes','Light jacket'].forEach(function(name){
+    if(used()>room)items.forEach(function(i){if(i.n===name&&i.c){i.c--;wear.push(name)}})});
+  var cabin=bags.filter(function(b){return b.type!=='Checked bag'}).reverse();
+  var valuable=/^(Medications|Laptop|Phone charger)/;
+  function place(i,list){
+    for(var p=0;p<i.c;p++){
+      var bag=list.find(function(b){return b.room>=i.z});
+      if(bag){bag.room-=i.z;bag.got[i.n]=(bag.got[i.n]||0)+1}
+      else if(valuable.test(i.n))wear.push(i.n);
+      else left.push(i.n);
+    }
+  }
+  items.filter(function(i){return valuable.test(i.n)}).forEach(function(i){place(i,cabin)});
+  items.filter(function(i){return !valuable.test(i.n)}).sort(function(a,b){return b.z-a.z}).forEach(function(i){place(i,bags)});
+
+  var note=days+(days===1?' day. ':' days. ');
+  if(trimmed)note+='Cut '+trimmed+' clothing pieces to save space, so plan to re-wear or wash. ';
+  note+=left.length?left.length+' items don’t fit. Add a bag or skip them.':'Everything is assigned.';
+  if(days>4&&!f.wash)note+=' Doing laundry would free up space.';
+  if(!bags.some(function(b){return b.type==='Checked bag'}))note+=' Flying carry-on only? Keep liquids to 3.4 oz (100 mL) containers.';
+  $('msg').textContent=note;
+
+  function count(list){var o={};list.forEach(function(x){o[x]=(o[x]||0)+1});return o}
+  var groups=bags.map(function(b){return [b.name,b.got]});
+  var you=count(wear);['ID or passport','Wallet and cards','Tickets and reservations','Phone'].forEach(function(x){you[x]=1});
+  groups.unshift(['Wear or keep on you',you]);
+  if(left.length)groups.push(['Doesn’t fit',count(left)]);
+  groups.forEach(function(g){
+    var names=Object.keys(g[1]);if(!names.length)return;
+    var sec=document.createElement('section'),h=document.createElement('h2');h.textContent=g[0];sec.appendChild(h);
+    names.forEach(function(name){
+      var key=name+' @ '+g[0],l=document.createElement('label'),x=document.createElement('input'),t=document.createElement('span');
+      x.type='checkbox';x.checked=!!s.checked[key];t.textContent=name+(g[1][name]>1?' × '+g[1][name]:'');
+      x.onchange=function(){s.checked[key]=x.checked;save()};
       l.append(x,t);sec.appendChild(l);
     });
-    if(sec.children.length>1)$('out').appendChild(sec);
+    $('out').appendChild(sec);
   });
 }
+function num(i){return Math.max(0,Math.round(+$(i).value)||0)}
 $('go').onclick=function(){
   var a=$('a').value,b=$('b').value;
   if(!a||!b||b<a){$('msg').textContent='Choose a leave date and a return date on or after it.';return}
   var old=s.form;
-  s.form={a:a,b:b,t:$('t').value,rain:$('rain').checked,wash:$('wash').checked,acts:[].map.call($('acts').querySelectorAll(':checked'),function(x){return x.value})};
+  s.form={a:a,b:b,t:$('t').value,rain:$('rain').checked,wash:$('wash').checked,co:num('co'),ch:num('ch'),bp:num('bp'),acts:[].map.call($('acts').querySelectorAll(':checked'),function(x){return x.value})};
   if(old&&(old.a!==a||old.b!==b))s.checked={};
   save();render();
 };
 $('add').onclick=function(){var v=$('own').value.trim();if(!v)return;s.own.push(v);$('own').value='';save();if(s.form)render();else $('msg').textContent='Saved. It will appear when you make your list.'};
-if(s.form){var f=s.form;['a','b','t'].forEach(function(i){$(i).value=f[i]});$('rain').checked=f.rain;$('wash').checked=f.wash;$('acts').querySelectorAll('input').forEach(function(x){x.checked=f.acts.indexOf(x.value)>-1})}
+if(s.form){var f=s.form;['a','b','t'].forEach(function(i){$(i).value=f[i]});$('rain').checked=f.rain;$('wash').checked=f.wash;$('co').value=f.co===undefined?1:f.co;$('ch').value=f.ch||0;$('bp').value=f.bp||0;$('acts').querySelectorAll('input').forEach(function(x){x.checked=f.acts.indexOf(x.value)>-1})}
+['wash','co','ch','bp'].forEach(function(i){$(i).addEventListener('change',function(){if(s.form)$('go').click()})});
 render();
 </script>
 </body>
